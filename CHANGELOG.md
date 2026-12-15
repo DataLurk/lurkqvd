@@ -19,6 +19,11 @@ mova o que estiver em "Não lançado" para uma seção `## [X.Y.Z] - AAAA-MM-DD`
   que só estão nela.
 
 ### Mudado
+- Cargas › Por aplicação: os cards ficam todos do mesmo tamanho, recolhidos, e o aberto se sobrepõe aos
+  vizinhos (Esc ou clique fora fecha). Cada card mostra o app da Qlik na linha inteira, o estado com um
+  ponto na cor dele, o agendamento, os números (cargas, volume, duração) e uma fita com uma faixa por carga
+  que, expandida, vira um gráfico do tempo de cada uma (a escolha fica no navegador, por aplicação). As
+  cargas sem aplicação ficam numa coluna fixa à esquerda, que acompanha a rolagem.
 - Identidade da família DataLurk: o LurkQVD usa o verde-jade (`#3CCB8F`; `#15724C` para texto em fundo
   claro) no lugar do ciano, que fica só para a marca-mãe. Ícone, favicon e logo dos e-mails passam a ser o
   criativo oficial (bloco grafite, Lurkzinho e plano verde-jade); nomes no padrão "Lurk" 700 + "QVD" 400 e

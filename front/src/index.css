@@ -1362,17 +1362,37 @@ a.rodape-arquivo:hover { background: var(--lq-surface-2); }
 .seletor-app-item:hover, .seletor-app-item:focus-visible { background: var(--lq-surface-2); outline: none; }
 
 /* ---------- quadro (aba Cargas > Por aplicação) ---------- */
-.quadro-apps {
-  display: grid; gap: 14px;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-  align-items: start;
+/* coluna fixa "Sem aplicação" à esquerda + grade de cartões de altura única à direita */
+.quadro-layout {
+  display: grid; gap: 18px; align-items: start;
+  grid-template-columns: 272px minmax(0, 1fr);
 }
+.quadro-apps {
+  --app-altura: 236px;
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  grid-auto-rows: var(--app-altura);
+}
+/* a célula guarda o lugar na grade; o cartão aberto cresce para baixo, por cima dos vizinhos */
+.app-celula { position: relative; min-width: 0; }
+.app-celula > .app-card { position: absolute; inset: 0 0 auto 0; height: 100%; }
+.app-celula:not([data-aberto]) > .app-card { overflow: clip; }
+.app-celula[data-aberto] { z-index: 30; }
+.app-celula[data-aberto] > .app-card {
+  height: auto; min-height: 100%;
+  border-color: color-mix(in oklab, var(--lq-accent) 38%, var(--lq-border));
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--lq-accent) 10%, transparent), 0 28px 60px -24px rgb(10 12 15 / .55);
+}
+.quadro-apps[data-com-aberto] .app-celula:not([data-aberto]) > .app-card:not(.app-card-alvo) { opacity: .5; }
 .app-card {
-  position: relative; padding: 16px 16px 14px;
+  display: flex; flex-direction: column;
+  padding: 16px 16px 12px;
   border: 1px solid var(--lq-border); border-radius: 16px;
   background: var(--lq-surface);
-  transition: border-color .15s, box-shadow .2s, background-color .15s;
+  transition: border-color .15s, box-shadow .2s, background-color .15s, opacity .2s;
 }
+.app-card:hover { border-color: var(--lq-border-forte); }
+.app-card-inativo > * { opacity: .7; }
 .app-card-alvo {
   border-color: var(--lq-accent);
   background: color-mix(in oklab, var(--lq-accent) 4%, var(--lq-surface));
@@ -1388,7 +1408,7 @@ a.rodape-arquivo:hover { background: var(--lq-surface-2); }
 .app-nome:hover { color: var(--lq-accent); }
 .app-nova {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  min-height: 150px; padding: 16px;
+  height: 100%; padding: 16px;
   border: 1.5px dashed var(--lq-border); border-radius: 16px;
   background: none; color: var(--lq-muted);
   transition: border-color .15s, color .15s, background-color .15s;
@@ -1465,12 +1485,44 @@ a.rodape-arquivo:hover { background: var(--lq-surface-2); }
 .ponto-pendente { background: var(--lq-wait-fg); }
 .ponto-rodando { background: var(--lq-accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--lq-accent) 25%, transparent); }
 
+/* coluna "Sem aplicação": fica presa abaixo do topo enquanto a página rola */
 .sem-app {
-  margin-top: 22px; padding: 14px 16px;
-  border: 1px dashed var(--lq-border); border-radius: 16px;
+  position: sticky; top: var(--quadro-topo, 84px);
+  display: flex; flex-direction: column; min-height: 0;
+  max-height: calc(100vh - var(--quadro-topo, 84px) - 16px);
+  padding: 14px 8px 8px 14px;
+  border: 1px solid var(--lq-border); border-radius: 16px;
+  background: color-mix(in oklab, var(--lq-surface) 72%, transparent);
+  backdrop-filter: blur(8px);
   transition: border-color .15s, background-color .15s, box-shadow .2s;
 }
-.sem-app .chips-cargas { margin-top: 10px; }
+.sem-app-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-right: 6px; }
+.sem-app-topo h2 { margin: 0; font-family: var(--lq-font); font-size: 13.5px; font-weight: 600; letter-spacing: -.01em; }
+.sem-app-total {
+  padding: 1px 8px; border-radius: 999px; background: var(--lq-surface-2);
+  font-size: 11.5px; font-weight: 500; color: var(--lq-muted); font-variant-numeric: tabular-nums;
+}
+.sem-app-dica { margin: 2px 0 0; font-size: 12px; color: var(--lq-muted); }
+.sem-app-receber { border-style: dashed; border-color: color-mix(in oklab, var(--lq-accent) 45%, var(--lq-border)); }
+.sem-app-receber .sem-app-dica { color: var(--lq-accent); }
+.sem-app-alvo {
+  border-color: var(--lq-accent);
+  background: color-mix(in oklab, var(--lq-accent) 5%, var(--lq-surface));
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--lq-accent) 14%, transparent);
+}
+.sem-app-lista {
+  flex-direction: column; flex-wrap: nowrap; gap: 5px;
+  min-height: 0; margin: 10px 0 0; padding: 0 6px 4px 0;
+  overflow-y: auto; scrollbar-width: thin;
+}
+.sem-app-lista .chip-carga { flex: none; width: 100%; }
+.sem-app-vazio {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  margin: 12px 6px 6px 0; padding: 22px 12px;
+  border: 1px dashed var(--lq-border); border-radius: 12px;
+  color: var(--lq-muted); font-size: 12.5px; text-align: center;
+}
+.sem-app-vazio svg { color: var(--lq-ok-fg); }
 
 .dica-arrasto {
   position: fixed; z-index: 40; left: 50%; bottom: 20px; transform: translateX(-50%);
@@ -1600,8 +1652,157 @@ a.rodape-arquivo:hover { background: var(--lq-surface-2); }
   .dica-arrasto, .aviso-flutuante, .chip-menu, .janela-app { animation: none; }
   .no-carga-barra > .indeterminada { width: 100% !important; opacity: .4; }
 }
-.app-meta { margin: 10px 0 0 46px; }
-@media (max-width: 420px) { .app-meta { margin-left: 0; } }
+/* Embaixo do título, na largura toda do card: 1) o app da Qlik, que é o nome que mais importa e
+   costuma ser longo; 2) o estado (com um ponto na cor dele) e, à direita, o agendamento. */
+.app-meta { display: flex; flex-direction: column; gap: 4px; margin: 12px 0 0; min-width: 0; }
+.app-qlik {
+  display: flex; align-items: center; gap: 7px; min-width: 0; margin: 0;
+  padding: 5px 9px; border-radius: 8px;
+  background: var(--lq-surface-2);
+  font-size: 12.5px; line-height: 18px; font-weight: 500; letter-spacing: 0;
+  color: color-mix(in oklab, var(--lq-text) 86%, var(--lq-muted));
+  white-space: nowrap;
+}
+.app-qlik-icone { flex: none; width: 14px; height: 14px; color: var(--lq-accent); }
+.app-qlik[data-sem-app] { background: none; padding-left: 0; padding-right: 0; font-weight: 400; color: var(--lq-muted); }
+.app-qlik[data-sem-app] .app-qlik-icone { color: var(--lq-muted); }
+.app-meta-linha {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; margin: 0;
+  overflow: hidden; white-space: nowrap;
+  font-size: 12.5px; line-height: 19px; color: var(--lq-muted);
+}
+.app-estado {
+  display: inline-flex; align-items: center; gap: 7px; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.app-estado::before {
+  content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--cor-estado, var(--lq-muted));
+}
+.app-estado[data-estado="ok"] { --cor-estado: var(--lq-ok-fg); }
+.app-estado[data-estado="erro"] { --cor-estado: var(--lq-err-fg); color: var(--lq-err-fg); }
+.app-estado[data-estado="andamento"] { --cor-estado: var(--lq-accent); color: var(--lq-text); }
+.app-estado[data-estado="andamento"]::before { animation: estado-pulsa 1.6s ease-in-out infinite; }
+.app-estado[data-estado="nunca"]::before { background: none; box-shadow: inset 0 0 0 1.5px var(--lq-muted); }
+@keyframes estado-pulsa {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--lq-accent) 55%, transparent); }
+  50% { box-shadow: 0 0 0 4px color-mix(in oklab, var(--lq-accent) 0%, transparent); }
+}
+.app-agenda { display: inline-flex; flex: none; align-items: center; gap: 5px; font-size: 12px; }
+.app-agenda svg { width: 12px; height: 12px; }
+
+/* indicadores do cartão recolhido: números no alto, uma coluna por carga embaixo */
+/* Recolhido: rótulos + números + fita de 4px. Expandido: a fita vira colunas e os rótulos saem.
+   As alturas somam o mesmo nos dois (14+2+20+10+4 = 0+0+16+10+24 = 50px): o card não muda de tamanho. */
+.app-kpis {
+  --kpis-t: .34s cubic-bezier(.2, .7, .2, 1);
+  position: relative;
+  display: flex; flex-direction: column; gap: 10px; margin-top: 12px;
+  padding: 10px 12px 10px; border-radius: 12px;
+  background: color-mix(in oklab, var(--lq-surface-2) 50%, var(--lq-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--lq-border) 70%, transparent);
+}
+.app-kpis-linha { display: flex; min-width: 0; padding-right: 26px; }
+.app-kpi { margin: 0; padding-right: 16px; min-width: 0; }
+.app-kpi + .app-kpi { padding-left: 16px; border-left: 1px solid var(--lq-border); }
+.app-kpi dt {
+  height: 14px; overflow: hidden;
+  font-size: 10.5px; line-height: 14px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--lq-muted); white-space: nowrap;
+  transition: height var(--kpis-t), opacity .2s ease;
+}
+.app-kpi dd {
+  display: flex; align-items: baseline; gap: 6px; margin: 2px 0 0;
+  font-family: var(--lq-font); font-weight: 600; font-size: 15px; line-height: 20px; letter-spacing: -.01em;
+  color: var(--lq-text); font-variant-numeric: tabular-nums; white-space: nowrap;
+  transition: font-size var(--kpis-t), line-height var(--kpis-t), margin var(--kpis-t);
+}
+.app-kpi-unidade { display: none; font-weight: 500; color: var(--lq-muted); }
+.app-kpis[data-grafico] .app-kpi dt { height: 0; opacity: 0; }
+.app-kpis[data-grafico] .app-kpi dd { margin-top: 0; font-size: 13px; line-height: 16px; }
+.app-kpis[data-grafico] .app-kpi-unidade { display: inline; animation: unidade-entra .3s ease both; }
+@keyframes unidade-entra { from { opacity: 0; } }
+
+.app-grafico-alternar {
+  position: absolute; top: 8px; right: 8px;
+  display: grid; place-items: center; width: 26px; height: 26px;
+  border: 0; border-radius: 8px; background: none; color: var(--lq-muted);
+  transition: background-color .15s, color .15s, box-shadow .15s;
+}
+.app-grafico-alternar:hover { background: var(--lq-surface); color: var(--lq-text); box-shadow: 0 0 0 1px var(--lq-border); }
+.app-grafico-alternar[aria-pressed="true"] {
+  color: var(--lq-accent);
+  background: color-mix(in oklab, var(--lq-accent) 12%, transparent);
+  box-shadow: none;
+}
+.app-kpi-alerta { font: 500 11px var(--lq-font); letter-spacing: 0; color: var(--lq-err-fg); }
+
+.app-colunas {
+  position: relative; display: flex; align-items: flex-end; gap: 2px; height: 4px; cursor: pointer;
+  transition: height var(--kpis-t), gap var(--kpis-t);
+}
+.app-kpis[data-grafico] .app-colunas { height: 24px; gap: 3px; cursor: default; }
+.app-colunas-vazio { cursor: default; border-top: 1px dashed var(--lq-border); height: 4px; }
+.app-coluna-alvo { position: relative; flex: 1 1 0; min-width: 3px; max-width: 18px; height: 100%; display: flex; align-items: flex-end; }
+/* a fita é fina, mas o alvo do mouse não: 8px acima e abaixo também contam */
+.app-coluna-alvo::before { content: ""; position: absolute; inset: -8px 0; }
+.app-coluna-app { flex-grow: 2.4; max-width: 40px; margin-left: 5px; }
+.app-coluna {
+  position: relative; overflow: hidden; width: 100%; height: 100%;
+  border-radius: 2px;
+  transition: height var(--kpis-t), border-radius var(--kpis-t), filter .12s, opacity .12s;
+}
+/* ao expandir, as colunas sobem em onda, da esquerda para a direita */
+.app-kpis[data-grafico] .app-coluna {
+  height: var(--h, 3px); border-radius: 3px 3px 1px 1px;
+  transition-delay: calc(var(--i, 0) * 16ms), calc(var(--i, 0) * 16ms), 0s, 0s;
+}
+.app-coluna.trecho-espera { background: var(--lq-border); }
+.app-coluna.trecho-feita { background: color-mix(in oklab, var(--lq-accent) 78%, var(--lq-surface)); }
+.app-coluna-app .app-coluna.trecho-feita { background: var(--lq-accent); }
+.app-colunas:hover .app-coluna-alvo:not([data-foco]) .app-coluna { opacity: .45; }
+.app-mini-dica {
+  position: absolute; z-index: 5; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; max-width: 100%;
+  padding: 6px 10px; border-radius: 8px;
+  background: var(--lq-text); color: var(--lq-bg);
+  font-size: 12px; white-space: nowrap; pointer-events: none;
+  box-shadow: 0 10px 24px -10px rgb(10 12 15 / .5);
+}
+.app-mini-dica .font-mono { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app-mini-dica > :not(.font-mono) { flex: none; }
+.app-mini-dica b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.app-card .btn-executar { padding: 5px 12px; font-size: 13px; }
+.app-rodape {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: auto; padding-top: 8px; min-height: 36px;
+}
+.app-expandir {
+  display: inline-flex; align-items: center; gap: 6px; margin-left: -8px;
+  padding: 5px 8px; border: 0; border-radius: 7px; background: none;
+  color: var(--lq-muted); font-size: 12.5px; font-weight: 500; white-space: nowrap;
+  transition: background-color .15s, color .15s;
+}
+.app-expandir:hover, .app-expandir[aria-expanded="true"] { background: var(--lq-surface-2); color: var(--lq-text); }
+.app-expandir svg { transition: transform .2s ease; }
+.app-expandir[aria-expanded="true"] svg { transform: rotate(180deg); }
+.app-card > .chips-cargas {
+  margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--lq-border);
+  animation: lista-abre .18s ease-out;
+}
+@keyframes lista-abre { from { opacity: 0; transform: translateY(-4px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-estado[data-estado="andamento"]::before { animation: none; }
+  .app-kpi dt, .app-kpi dd, .app-colunas, .app-coluna { transition: none; }
+  .app-kpis[data-grafico] .app-kpi-unidade { animation: none; }
+}
+
+@media (max-width: 960px) {
+  .quadro-layout { grid-template-columns: minmax(0, 1fr); }
+  .sem-app { position: static; max-height: 300px; }
+}
 
 /* ====================================================================== */
 /* Topo do painel: estado do sistema + caminho de uma carga               */
