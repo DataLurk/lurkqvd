@@ -354,6 +354,10 @@ Testes e verificações (os testes de banco criam um Postgres descartável no se
 cd front && npm run lint && npm run build
 ```
 
+Modo demonstração: com `npm run dev`, **http://localhost:5173/demo.html** abre o LurkQVD inteiro com dados
+fictícios e uma API simulada no navegador (sem banco, sem Qlik; não entra no build). As telas deste README
+saem dele: `cd front && npm run telas` regrava `docs/img/*.png` usando o Chrome ou o Edge sem janela.
+
 Estrutura:
 
 ```

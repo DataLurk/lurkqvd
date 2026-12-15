@@ -10,6 +10,8 @@ mova o que estiver em "Não lançado" para uma seção `## [X.Y.Z] - AAAA-MM-DD`
 ## [Não lançado]
 
 ### Adicionado
+- Modo demonstração (`front/demo.html`, só no `npm run dev`): o app inteiro com dados fictícios e API
+  simulada no navegador. `npm run telas` gera dele as imagens do README, agora com a marca verde-jade.
 - Avisos dentro da ferramenta: sino no topo com a contagem de não lidos e um balão sobre a tela (fundo
   desfocado) para os avisos novos. O admin publica em Configurações › Avisos na ferramenta, escolhendo o
   público (todo mundo, editores e admins ou só admins), se abre na tela e até quando fica. A migração 016
@@ -19,6 +21,11 @@ mova o que estiver em "Não lançado" para uma seção `## [X.Y.Z] - AAAA-MM-DD`
   que só estão nela.
 
 ### Mudado
+- Cargas › Por aplicação: os cards ficam todos do mesmo tamanho, recolhidos, e o aberto se sobrepõe aos
+  vizinhos (Esc ou clique fora fecha). Cada card mostra o app da Qlik na linha inteira, o estado com um
+  ponto na cor dele, o agendamento, os números (cargas, volume, duração) e uma fita com uma faixa por carga
+  que, expandida, vira um gráfico do tempo de cada uma (a escolha fica no navegador, por aplicação). As
+  cargas sem aplicação ficam numa coluna fixa à esquerda, que acompanha a rolagem.
 - Identidade da família DataLurk: o LurkQVD usa o verde-jade (`#3CCB8F`; `#15724C` para texto em fundo
   claro) no lugar do ciano, que fica só para a marca-mãe. Ícone, favicon e logo dos e-mails passam a ser o
   criativo oficial (bloco grafite, Lurkzinho e plano verde-jade); nomes no padrão "Lurk" 700 + "QVD" 400 e

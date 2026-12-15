@@ -2,19 +2,19 @@
 // Admin arrasta cargas entre aplicações (Alt/Option ao soltar = copiar); cada carga também tem um
 // menu com as mesmas ações, para quem usa teclado.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppWindow, Ban, CalendarClock, Copy, ExternalLink, GripVertical, Inbox, MoreHorizontal, Play, Plus, Undo2, X } from "lucide-react";
+import { AppWindow, Ban, CalendarClock, ChartNoAxesColumn, CheckCircle2, ChevronDown, Copy, GripVertical, Inbox, LayoutDashboard, MoreHorizontal, Play, Plus, Undo2, X } from "lucide-react";
 import type { Api, Aplicacao, CargaResumo, StatusExecucao, Usuario } from "../api";
 import { descrever } from "../lib/agenda";
 import { relativo, tamanho } from "../lib/formato";
 import { link } from "../rotas";
 import AplicacaoForm from "./AplicacaoForm";
 import {
-  BarraRodada,
   etapasDaRodada,
   resumoRodada,
   StatusAplicacaoBadge,
   tempo,
   useRodadaAplicacao,
+  type Etapa,
 } from "./AplicacoesComum";
 
 interface Props {
@@ -49,7 +49,26 @@ export default function AplicacoesQuadro({ api, usuario, cargas, busca }: Props)
   const [alvo, setAlvo] = useState<Alvo | null>(null);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [criando, setCriando] = useState(false);
+  // um cartão aberto por vez: ele cresce por cima dos vizinhos, sem empurrar a grade
+  const [aberto, setAberto] = useState<number | null>(null);
   const admin = usuario.papel === "admin";
+
+  useEffect(() => {
+    if (aberto == null) return;
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && setAberto(null);
+    // clique fora fecha; a coluna "Sem aplicação" não conta, para dar para arrastar dela para o cartão aberto
+    const clique = (e: PointerEvent) => {
+      const alvo = e.target as Element | null;
+      if (alvo?.closest?.(".app-celula[data-aberto], .sem-app, .chip-menu, .aviso-flutuante")) return;
+      setAberto(null);
+    };
+    document.addEventListener("keydown", tecla);
+    document.addEventListener("pointerdown", clique);
+    return () => {
+      document.removeEventListener("keydown", tecla);
+      document.removeEventListener("pointerdown", clique);
+    };
+  }, [aberto]);
 
   const carregar = useCallback(() => {
     api
@@ -139,7 +158,7 @@ export default function AplicacoesQuadro({ api, usuario, cargas, busca }: Props)
     mover(cargaId, origemId, destinoId, alvo.copiar && origemId != null, destinoId == null ? null : indice);
   }
 
-  const ctx: Ctx = { admin, arrasto, alvo, setArrasto, setAlvo, soltar, casa, apps: apps ?? [], mover, porId };
+  const ctx: Ctx = { admin, arrasto, alvo, setArrasto, setAlvo, soltar, casa, apps: apps ?? [], mover, porId, abertoId: aberto };
 
   return (
     <div className="mt-6">
@@ -156,20 +175,31 @@ export default function AplicacoesQuadro({ api, usuario, cargas, busca }: Props)
               </p>
             </div>
           )}
-          <div className="quadro-apps">
-            {visiveis.map((a) => (
-              <CartaoAplicacao key={a.id} api={api} usuario={usuario} aplicacao={a} ctx={ctx} aoTerminar={carregar} />
-            ))}
-            {admin && !termo && (
-              <button type="button" className="app-nova" onClick={() => setCriando(true)}>
-                <Plus className="h-5 w-5" aria-hidden="true" />
-                <span className="font-medium">Nova aplicação</span>
-                <span className="text-[12.5px] text-muted-foreground">Agrupe as cargas de um app da Qlik</span>
-              </button>
-            )}
-          </div>
+          <div className="quadro-layout">
+            <SemAplicacao cargas={semApp.filter((c) => casa(c.nome) || !termo)} total={semApp.length} ctx={ctx} />
 
-          <SemAplicacao cargas={semApp.filter((c) => casa(c.nome) || !termo)} ctx={ctx} />
+            <div className="quadro-apps" data-com-aberto={aberto != null || undefined}>
+              {visiveis.map((a) => (
+                <CartaoAplicacao
+                  key={a.id}
+                  api={api}
+                  usuario={usuario}
+                  aplicacao={a}
+                  ctx={ctx}
+                  aoTerminar={carregar}
+                  aberto={aberto === a.id}
+                  aoAbrir={setAberto}
+                />
+              ))}
+              {admin && !termo && (
+                <button type="button" className="app-nova" onClick={() => setCriando(true)}>
+                  <Plus className="h-5 w-5" aria-hidden="true" />
+                  <span className="font-medium">Nova aplicação</span>
+                  <span className="text-[12.5px] text-muted-foreground">Agrupe as cargas de um app da Qlik</span>
+                </button>
+              )}
+            </div>
+          </div>
         </>
       )}
 
@@ -228,15 +258,17 @@ interface Ctx {
   apps: Aplicacao[];
   mover: (cargaId: number, origemId: number | null, destinoId: number | null, copiar: boolean, posicao: number | null) => void;
   porId: Map<number, CargaResumo>;
+  abertoId: number | null;
 }
 
 /** Recebe cargas arrastadas: calcula a posição de inserção pela posição do ponteiro sobre os chips. */
-function useAreaSoltar(appId: number | null, ctx: Ctx) {
+function useAreaSoltar(appId: number | null, ctx: Ctx, total = 0) {
   const lista = useRef<HTMLUListElement>(null);
   const ativo = ctx.admin && ctx.arrasto !== null;
 
   function indicePara(e: React.DragEvent): number {
-    const chips = Array.from(lista.current?.querySelectorAll<HTMLElement>("[data-chip]") ?? []);
+    if (!lista.current) return total; // cartão recolhido: a carga entra no fim
+    const chips = Array.from(lista.current.querySelectorAll<HTMLElement>("[data-chip]"));
     for (let i = 0; i < chips.length; i++) {
       const r = chips[i].getBoundingClientRect();
       if (e.clientY < r.top || (e.clientY <= r.bottom && e.clientX < r.left + r.width / 2)) return i;
@@ -266,102 +298,279 @@ function useAreaSoltar(appId: number | null, ctx: Ctx) {
   return { lista, props, ehAlvo, indice: ehAlvo ? ctx.alvo!.indice : -1, copiar: ehAlvo && ctx.alvo!.copiar };
 }
 
-function CartaoAplicacao({ api, usuario, aplicacao: a, ctx, aoTerminar }: { api: Api; usuario: Usuario; aplicacao: Aplicacao; ctx: Ctx; aoTerminar: () => void }) {
+function CartaoAplicacao({
+  api,
+  usuario,
+  aplicacao: a,
+  ctx,
+  aoTerminar,
+  aberto,
+  aoAbrir,
+}: {
+  api: Api;
+  usuario: Usuario;
+  aplicacao: Aplicacao;
+  ctx: Ctx;
+  aoTerminar: () => void;
+  aberto: boolean;
+  aoAbrir: (id: number | null) => void;
+}) {
   const { rodada, emAndamento, executar, cancelar, ocupado, erro } = useRodadaAplicacao(api, a, aoTerminar);
-  const area = useAreaSoltar(a.id, ctx);
+  const area = useAreaSoltar(a.id, ctx, a.cargas.length);
   const podeExecutar = usuario.papel === "admin" || usuario.papel === "editor";
   const status = rodada && !rodada.terminou ? rodada.status : (rodada?.status ?? a.ultimo_status);
   const etapas = etapasDaRodada(rodada, a);
   const chips = a.cargas;
+  const listaId = `cargas-app-${a.id}`;
+
+  // arrastando sobre o cartão recolhido: abre depois de um instante, para escolher a posição.
+  // Não abre se isso fecharia o cartão de onde a carga saiu (o chip sumiria no meio do arrasto).
+  const origemAberta = ctx.arrasto?.origemId != null && ctx.arrasto.origemId === ctx.abertoId;
+  const abrirNoArrasto = area.ehAlvo && !aberto && !origemAberta;
+  useEffect(() => {
+    if (!abrirNoArrasto) return;
+    const t = setTimeout(() => aoAbrir(a.id), 650);
+    return () => clearTimeout(t);
+  }, [abrirNoArrasto, aoAbrir, a.id]);
+
+  // linha do estado: o que importa agora (andamento > erro > último sucesso), com um ponto na cor dele
+  const falha = erro || (a.ultimo_status === "erro" ? a.ultimo_erro : null);
+  const [estado, textoEstado] = emAndamento
+    ? (["andamento", resumoRodada(rodada) || "Executando…"] as const)
+    : falha
+      ? (["erro", falha] as const)
+      : a.ultimo_sucesso_em
+        ? (["ok", `Concluída ${relativo(a.ultimo_sucesso_em)}`] as const)
+        : (["nunca", "Ainda não executada"] as const);
 
   return (
-    <article className={`app-card${area.ehAlvo ? " app-card-alvo" : ""}${!a.ativo ? " opacity-70" : ""}`} {...area.props}>
-      <header className="flex items-center gap-3">
-        <span className="app-icone" aria-hidden="true">
-          <AppWindow className="h-[18px] w-[18px]" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <a href={link({ tela: "aplicacao", id: a.id })} className="app-nome">
-              {a.nome}
-            </a>
-            {status && status !== "sucesso" && <StatusAplicacaoBadge status={status} />}
-            {!a.ativo && <span className="tag">inativa</span>}
-          </div>
-        </div>
-        {podeExecutar &&
-          (emAndamento ? (
-            <button type="button" className="btn-executar inline-flex items-center gap-1.5" onClick={cancelar} disabled={ocupado || !rodada}>
-              <Ban className="h-3.5 w-3.5" aria-hidden="true" />
-              Cancelar
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn-executar inline-flex items-center gap-1.5"
-              onClick={executar}
-              disabled={ocupado || !a.ativo || (!a.cargas.length && !a.qlik_app_id)}
-            >
-              <Play className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true" />
-              Executar tudo
-            </button>
-          ))}
-      </header>
-      <p className="app-meta flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted-foreground">
-        {a.qlik_app_id ? (
-          <span className="inline-flex items-center gap-1">
-            <ExternalLink className="h-3 w-3" aria-hidden="true" />
-            {a.qlik_app_nome}
+    <div className="app-celula" data-aberto={aberto || undefined}>
+      <article className={`app-card${area.ehAlvo ? " app-card-alvo" : ""}${!a.ativo ? " app-card-inativo" : ""}`} {...area.props}>
+        <header className="flex items-center gap-3">
+          <span className="app-icone" aria-hidden="true">
+            <AppWindow className="h-[18px] w-[18px]" />
           </span>
-        ) : (
-          <span>Só QVDs, sem app</span>
-        )}
-        {a.agendamento && (
-          <span className="inline-flex items-center gap-1">
-            <CalendarClock className="h-3 w-3" aria-hidden="true" />
-            {descrever(a.agendamento)}
-          </span>
-        )}
-        {a.ultimo_sucesso_em && !emAndamento && (
-          <span title="Da primeira carga ao fim do reload">
-            {relativo(a.ultimo_sucesso_em)} em {tempo(a.ultimo_sucesso_seg)}
-          </span>
-        )}
-      </p>
+          <a href={link({ tela: "aplicacao", id: a.id })} className="app-nome min-w-0 flex-1 truncate" title={a.nome}>
+            {a.nome}
+          </a>
+          {podeExecutar &&
+            (emAndamento ? (
+              <button type="button" className="btn-executar inline-flex items-center gap-1.5" onClick={cancelar} disabled={ocupado || !rodada}>
+                <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                Cancelar
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn-executar inline-flex items-center gap-1.5"
+                title="Executar todas as cargas e recarregar o app"
+                onClick={executar}
+                disabled={ocupado || !a.ativo || (!a.cargas.length && !a.qlik_app_id)}
+              >
+                <Play className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true" />
+                Executar
+              </button>
+            ))}
+        </header>
 
-      {(chips.length > 0 || a.qlik_app_id) && (
-        <div className="mt-3.5">
-          <BarraRodada cargas={etapas.cargas} reload={etapas.reload} rotulo={emAndamento ? resumoRodada(rodada) : "Última execução de cada etapa"} />
-          {emAndamento && <p className="mt-1.5 text-[12px] text-muted-foreground">{resumoRodada(rodada)}</p>}
-          {!emAndamento && a.ultimo_status === "erro" && a.ultimo_erro && (
-            <p className="mt-1.5 line-clamp-2 text-[12px] text-destructive">{a.ultimo_erro}</p>
-          )}
-          {erro && <p className="mt-1.5 text-[12px] text-destructive">{erro}</p>}
+        <div className="app-meta">
+          {/* o app da Qlik tem a linha inteira: nomes de app costumam ser longos */}
+          <p className="app-qlik" data-sem-app={!a.qlik_app_id || undefined} title={a.qlik_app_nome ?? undefined}>
+            <LayoutDashboard className="app-qlik-icone" aria-hidden="true" />
+            <span className="sr-only">App da Qlik: </span>
+            <span className="truncate">{a.qlik_app_id ? a.qlik_app_nome : "Só QVDs, sem app da Qlik"}</span>
+          </p>
+          <p className="app-meta-linha">
+            <span className="app-estado" data-estado={estado} title={estado === "erro" ? textoEstado : undefined}>
+              {textoEstado}
+            </span>
+            {a.agendamento && (
+              <span className="app-agenda" title="Agendamento">
+                <CalendarClock aria-hidden="true" />
+                {descrever(a.agendamento)}
+              </span>
+            )}
+          </p>
         </div>
+
+        <Indicadores aplicacao={a} etapas={etapas} rotulo={emAndamento ? resumoRodada(rodada) : "Tempo e estado de cada carga na última execução"} />
+
+        <footer className="app-rodape">
+          <button
+            type="button"
+            className="app-expandir"
+            aria-expanded={aberto}
+            aria-controls={listaId}
+            onClick={() => aoAbrir(aberto ? null : a.id)}
+          >
+            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            {area.ehAlvo && !aberto ? "Solte para pôr no fim" : aberto ? "Recolher" : chips.length ? `Ver ${chips.length} ${chips.length === 1 ? "carga" : "cargas"}` : "Sem cargas"}
+          </button>
+          <span className="flex min-w-0 items-center gap-1.5">
+            {!a.ativo && <span className="tag !ml-0">inativa</span>}
+            {status && status !== "sucesso" && <StatusAplicacaoBadge status={status} />}
+          </span>
+        </footer>
+
+        {aberto && (
+          <ul id={listaId} ref={area.lista} className="chips-cargas" aria-label={`Cargas de ${a.nome}`}>
+            {chips.map((c, i) => (
+              <ChipEnvolto key={c.id} antes={area.indice === i} copiar={area.copiar}>
+                <ChipCarga
+                  cargaId={c.id}
+                  nome={c.nome}
+                  status={rodada && !rodada.terminou ? (rodada.cargas?.find((x) => x.carga_id === c.id)?.status ?? c.ultimo_status) : c.ultimo_status}
+                  detalhe={c.ultimo_tamanho_bytes ? tamanho(c.ultimo_tamanho_bytes) : null}
+                  origemId={a.id}
+                  ctx={ctx}
+                />
+              </ChipEnvolto>
+            ))}
+            {area.indice === chips.length && <li className="caret-insercao" aria-hidden="true" data-copiar={area.copiar || undefined} />}
+            {!chips.length && (
+              <li className="chips-vazio">
+                <Inbox className="h-4 w-4" aria-hidden="true" />
+                {ctx.admin ? "Arraste cargas para cá" : "Nenhuma carga"}
+              </li>
+            )}
+          </ul>
+        )}
+      </article>
+    </div>
+  );
+}
+
+const ROTULO_ETAPA: Record<Etapa, string> = {
+  espera: "aguardando",
+  andamento: "em andamento",
+  feita: "concluída",
+  falha: "com erro",
+  cancelada: "cancelada",
+};
+
+/**
+ * Painel do cartão recolhido: nº de cargas, volume publicado e duração da última rodada completa,
+ * e embaixo uma coluna por carga, na ordem de execução (altura = tempo da última execução com
+ * sucesso, cor = estado na rodada) e, no fim, o reload do app.
+ */
+// Quais cards estão com o gráfico expandido: preferência do navegador, por aplicação.
+const CHAVE_GRAFICOS = "lurkqvd.quadro.graficos";
+
+function graficosExpandidos(): Set<number> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(CHAVE_GRAFICOS) ?? "[]");
+    return new Set(Array.isArray(v) ? v.filter((x): x is number => typeof x === "number") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function useGraficoExpandido(appId: number): [boolean, () => void] {
+  const [expandido, setExpandido] = useState(() => graficosExpandidos().has(appId));
+  const alternar = () => {
+    const novo = !expandido;
+    const ids = graficosExpandidos();
+    if (novo) ids.add(appId);
+    else ids.delete(appId);
+    try {
+      localStorage.setItem(CHAVE_GRAFICOS, JSON.stringify([...ids]));
+    } catch {
+      // sem localStorage (modo privado): vale só nesta tela
+    }
+    setExpandido(novo);
+  };
+  return [expandido, alternar];
+}
+
+// Recolhido, o gráfico é uma fita fina (uma faixa por carga, na cor da etapa); expandido, cada faixa
+// sobe até a coluna do tempo. Os rótulos dos números saem para dar lugar a ela: a altura do card não muda.
+function Indicadores({ aplicacao: a, etapas, rotulo }: { aplicacao: Aplicacao; etapas: { cargas: Etapa[]; reload: Etapa | null }; rotulo: string }) {
+  const [foco, setFoco] = useState<number | null>(null);
+  const [grafico, alternarGrafico] = useGraficoExpandido(a.id);
+  const volume = a.cargas.reduce((s, c) => s + (c.ultimo_tamanho_bytes ?? 0), 0);
+  const comErro = etapas.cargas.filter((e) => e === "falha").length;
+
+  const colunas = [
+    ...a.cargas.map((c, i) => ({ chave: `c${c.id}`, nome: c.nome, seg: c.ultima_duracao || null, etapa: etapas.cargas[i] ?? "espera", app: false })),
+    ...(etapas.reload ? [{ chave: "app", nome: a.qlik_app_nome ?? "Reload do app", seg: a.ultimo_reload_seg || null, etapa: etapas.reload, app: true }] : []),
+  ];
+  const maior = Math.max(0, ...colunas.map((c) => c.seg ?? 0));
+  const focada = foco != null ? colunas[foco] : null;
+
+  return (
+    <div className="app-kpis" data-grafico={grafico || undefined}>
+      <div className="app-kpis-linha">
+        <dl className="app-kpi">
+          <dt>Cargas</dt>
+          <dd>
+            <span>
+              {a.cargas.length}
+              <span className="app-kpi-unidade"> {a.cargas.length === 1 ? "carga" : "cargas"}</span>
+            </span>
+            {comErro > 0 && <span className="app-kpi-alerta">{comErro} com erro</span>}
+          </dd>
+        </dl>
+        <dl className="app-kpi">
+          <dt>Volume</dt>
+          <dd>{volume ? tamanho(volume) : "—"}</dd>
+        </dl>
+        <dl className="app-kpi" title="Da primeira carga ao fim do reload, na última execução completa">
+          <dt>Duração</dt>
+          <dd>{a.ultimo_sucesso_seg != null ? tempo(a.ultimo_sucesso_seg) : "—"}</dd>
+        </dl>
+      </div>
+
+      {colunas.length > 0 && (
+        <button
+          type="button"
+          className="app-grafico-alternar"
+          aria-pressed={grafico}
+          aria-controls={`grafico-app-${a.id}`}
+          aria-label={grafico ? "Recolher o gráfico" : "Expandir o gráfico do tempo por carga"}
+          title={grafico ? "Recolher o gráfico" : "Tempo de cada carga"}
+          onClick={alternarGrafico}
+        >
+          <ChartNoAxesColumn size={14} strokeWidth={2.2} />
+        </button>
       )}
 
-      <ul ref={area.lista} className="chips-cargas" aria-label={`Cargas de ${a.nome}`}>
-        {chips.map((c, i) => (
-          <ChipEnvolto key={c.id} antes={area.indice === i} copiar={area.copiar}>
-            <ChipCarga
-              cargaId={c.id}
-              nome={c.nome}
-              status={rodada && !rodada.terminou ? (rodada.cargas?.find((x) => x.carga_id === c.id)?.status ?? c.ultimo_status) : c.ultimo_status}
-              detalhe={c.ultimo_tamanho_bytes ? tamanho(c.ultimo_tamanho_bytes) : null}
-              origemId={a.id}
-              ctx={ctx}
-            />
-          </ChipEnvolto>
-        ))}
-        {area.indice === chips.length && <li className="caret-insercao" aria-hidden="true" data-copiar={area.copiar || undefined} />}
-        {!chips.length && (
-          <li className="chips-vazio">
-            <Inbox className="h-4 w-4" aria-hidden="true" />
-            {ctx.admin ? "Arraste cargas para cá" : "Nenhuma carga"}
-          </li>
-        )}
-      </ul>
-    </article>
+      {colunas.length > 0 ? (
+        <div
+          id={`grafico-app-${a.id}`}
+          className="app-colunas"
+          role="img"
+          aria-label={rotulo}
+          onMouseLeave={() => setFoco(null)}
+          onClick={grafico ? undefined : alternarGrafico}
+        >
+          {colunas.map((c, i) => {
+            const altura = c.seg && maior ? `${Math.max(14, (c.seg / maior) * 100)}%` : c.etapa === "andamento" ? "45%" : undefined;
+            return (
+              <span
+                key={c.chave}
+                className={`app-coluna-alvo${c.app ? " app-coluna-app" : ""}`}
+                data-foco={foco === i || undefined}
+                onMouseEnter={() => setFoco(i)}
+              >
+                <span
+                  className={`app-coluna trecho-${c.etapa}`}
+                  style={{ "--i": i, ...(altura ? { "--h": altura } : {}) } as React.CSSProperties}
+                />
+              </span>
+            );
+          })}
+          {focada && (
+            <span className="app-mini-dica" role="status">
+              <span className="font-mono">{focada.app ? `App · ${focada.nome}` : focada.nome}</span>
+              <span className="opacity-70">{ROTULO_ETAPA[focada.etapa]}</span>
+              <b>{focada.seg ? tempo(focada.seg) : "—"}</b>
+            </span>
+          )}
+        </div>
+      ) : (
+        <div className="app-colunas app-colunas-vazio" aria-hidden="true" />
+      )}
+    </div>
   );
 }
 
@@ -454,21 +663,32 @@ function ChipCarga({
   );
 }
 
-function SemAplicacao({ cargas, ctx }: { cargas: CargaResumo[]; ctx: Ctx }) {
+/** Coluna fixa à esquerda: cargas ainda sem aplicação, prontas para arrastar (e área para tirar de uma). */
+function SemAplicacao({ cargas, total, ctx }: { cargas: CargaResumo[]; total: number; ctx: Ctx }) {
   const area = useAreaSoltar(null, ctx);
-  if (!cargas.length && !(ctx.arrasto && ctx.arrasto.origemId !== null)) return null;
+  const tirando = ctx.admin && ctx.arrasto?.origemId != null;
   return (
-    <section className={`sem-app${area.ehAlvo ? " app-card-alvo" : ""}`} {...area.props} aria-labelledby={SEM_APP}>
-      <h2 id={SEM_APP} className="text-[13px] font-medium text-muted-foreground">
-        Sem aplicação <span className="font-normal">({cargas.length})</span>
-        {ctx.arrasto?.origemId != null && <span className="font-normal"> · solte aqui para tirar da aplicação</span>}
-      </h2>
-      <ul ref={area.lista} className="chips-cargas">
-        {cargas.map((c) => (
-          <ChipCarga key={c.id} cargaId={c.id} nome={c.nome} status={c.ultimo_status} detalhe={c.ultimo_tamanho_bytes ? tamanho(c.ultimo_tamanho_bytes) : null} origemId={null} ctx={ctx} />
-        ))}
-      </ul>
-    </section>
+    <aside className={`sem-app${area.ehAlvo ? " sem-app-alvo" : ""}${tirando ? " sem-app-receber" : ""}`} {...area.props} aria-labelledby={SEM_APP}>
+      <header className="sem-app-topo">
+        <h2 id={SEM_APP}>Sem aplicação</h2>
+        <span className="sem-app-total">{cargas.length < total ? `${cargas.length} de ${total}` : total}</span>
+      </header>
+      <p className="sem-app-dica">
+        {tirando ? "Solte aqui para tirar da aplicação" : ctx.admin && cargas.length ? "Arraste para uma aplicação" : " "}
+      </p>
+      {cargas.length ? (
+        <ul ref={area.lista} className="chips-cargas sem-app-lista">
+          {cargas.map((c) => (
+            <ChipCarga key={c.id} cargaId={c.id} nome={c.nome} status={c.ultimo_status} detalhe={c.ultimo_tamanho_bytes ? tamanho(c.ultimo_tamanho_bytes) : null} origemId={null} ctx={ctx} />
+          ))}
+        </ul>
+      ) : (
+        <div className="sem-app-vazio">
+          <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+          <span>{total ? "Nenhuma com esse nome" : "Todas as cargas já estão em alguma aplicação"}</span>
+        </div>
+      )}
+    </aside>
   );
 }
 
