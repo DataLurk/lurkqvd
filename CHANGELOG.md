@@ -10,6 +10,8 @@ mova o que estiver em "Não lançado" para uma seção `## [X.Y.Z] - AAAA-MM-DD`
 ## [Não lançado]
 
 ### Adicionado
+- Modo demonstração (`front/demo.html`, só no `npm run dev`): o app inteiro com dados fictícios e API
+  simulada no navegador. `npm run telas` gera dele as imagens do README, agora com a marca verde-jade.
 - Avisos dentro da ferramenta: sino no topo com a contagem de não lidos e um balão sobre a tela (fundo
   desfocado) para os avisos novos. O admin publica em Configurações › Avisos na ferramenta, escolhendo o
   público (todo mundo, editores e admins ou só admins), se abre na tela e até quando fica. A migração 016
