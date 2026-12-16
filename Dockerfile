@@ -3,7 +3,7 @@
 #   worker: docker run ... lurkqvd worker
 # Antes de subir, os dois aplicam as migrações pendentes do banco (com trava: não brigam entre si).
 
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
